@@ -1,0 +1,30 @@
+# After a merge: rebuild index.json (what SysWidget downloads) from plugins\*.json.
+name: Update index
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/**', 'tools/build-index.ps1']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build index.json
+        shell: powershell
+        run: tools\build-index.ps1 -Write
+      - name: Commit it
+        shell: bash
+        run: |
+          if git diff --quiet -- index.json; then echo "index.json is up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.json
+          git commit -m "Update index.json"
+          git pull --rebase origin main
+          git push

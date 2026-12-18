@@ -1,0 +1,13 @@
+{
+  "id": "world-clock",
+  "name": "World clock",
+  "version": "1.0.0",
+  "description": "The time in another city: pick it in the plugin's options.",
+  "author": "Dimokat",
+  "type": "exe",
+  "main": "WorldClock.exe",
+  "minApp": "1.7.0",
+  "api": 1,
+  "homepage": "https://github.com/SysWidget/syswidget-plugins/tree/main/samples/world-clock",
+  "license": "MIT"
+}

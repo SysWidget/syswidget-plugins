@@ -1,0 +1,55 @@
+# The sample plugins in samples\ are released from here: push a tag "<sample>-v<version>"
+# (e.g. uptime-v1.0.0, matching samples\uptime\plugin.json). The workflow builds and zips it, makes a
+# GitHub release with the zip, writes plugins\<id>.json (with the zip's address and SHA-256) and index.json.
+name: Release a sample
+on:
+  push:
+    tags: ['*-v*']
+permissions:
+  contents: write
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Build and zip
+        id: pack
+        shell: powershell
+        run: |
+          $tag = '${{ github.ref_name }}'
+          if ($tag -notmatch '^(.+)-v(\d+(\.\d+){1,3})$') { throw "tag $tag isn't <sample>-v<version>" }
+          $name = $Matches[1]; $ver = $Matches[2]
+          $m = Get-Content "samples\$name\plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($m.version -ne $ver) { throw "samples\$name\plugin.json says version $($m.version), the tag $ver" }
+          $out = tools\pack.ps1 -Name $name
+          $zip = $out | Where-Object { $_ -like '*.zip' } | Select-Object -Last 1
+          $sha = ($out | Where-Object { $_ -like 'sha256 *' } | Select-Object -Last 1).Substring(7)
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+          "id=$($m.id)" >> $env:GITHUB_OUTPUT
+          "title=$($m.name) $($m.version)" >> $env:GITHUB_OUTPUT
+          $entry = [ordered]@{}
+          foreach ($p in $m.PSObject.Properties) { $entry[$p.Name] = $p.Value }
+          $entry['download'] = [ordered]@{ url = "https://github.com/${{ github.repository }}/releases/download/$tag/$(Split-Path $zip -Leaf)"; sha256 = $sha }
+          [IO.File]::WriteAllText("plugins\$($m.id).json", (ConvertTo-Json -InputObject $entry -Depth 5) + "`n", (New-Object Text.UTF8Encoding($false)))
+      - name: GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" "${{ steps.pack.outputs.zip }}" --title "${{ steps.pack.outputs.title }}" --notes "A SysWidget plugin. Install it in SysWidget: Settings > Plugins."
+      - name: Catalog entry and index.json
+        shell: powershell
+        run: tools\build-index.ps1 -Write
+      - name: Commit them
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins index.json
+          git diff --cached --quiet || git commit -m "${{ steps.pack.outputs.title }}"
+          git pull --rebase origin main
+          git push origin HEAD:main

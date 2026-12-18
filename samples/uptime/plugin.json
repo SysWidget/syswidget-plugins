@@ -1,0 +1,13 @@
+{
+  "id": "uptime",
+  "name": "Uptime",
+  "version": "1.0.0",
+  "description": "How long Windows has been running since it last started.",
+  "author": "Dimokat",
+  "type": "dll",
+  "main": "Uptime.dll",
+  "minApp": "1.7.0",
+  "api": 1,
+  "homepage": "https://github.com/SysWidget/syswidget-plugins/tree/main/samples/uptime",
+  "license": "MIT"
+}
