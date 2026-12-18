@@ -1,4 +1,22 @@
 {
-  "api": 1,
-  "plugins": []
+    "api":  1,
+    "plugins":  [
+                    {
+                        "id":  "uptime",
+                        "name":  "Uptime",
+                        "version":  "1.0.0",
+                        "description":  "How long Windows has been running since it last started.",
+                        "author":  "Dimokat",
+                        "type":  "dll",
+                        "main":  "Uptime.dll",
+                        "minApp":  "1.7.0",
+                        "api":  1,
+                        "homepage":  "https://github.com/SysWidget/syswidget-plugins/tree/main/samples/uptime",
+                        "license":  "MIT",
+                        "download":  {
+                                         "url":  "https://github.com/SysWidget/syswidget-plugins/releases/download/uptime-v1.0.0/uptime-1.0.0.zip",
+                                         "sha256":  "f3816ce00550d861fe256b9a4fd298d50e40f6b24665677f1c42c98614564fcc"
+                                     }
+                    }
+                ]
 }
