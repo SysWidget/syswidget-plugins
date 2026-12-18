@@ -35,7 +35,8 @@ jobs:
           $entry = [ordered]@{}
           foreach ($p in $m.PSObject.Properties) { $entry[$p.Name] = $p.Value }
           $entry['download'] = [ordered]@{ url = "https://github.com/${{ github.repository }}/releases/download/$tag/$(Split-Path $zip -Leaf)"; sha256 = $sha }
-          [IO.File]::WriteAllText("plugins\$($m.id).json", (ConvertTo-Json -InputObject $entry -Depth 5) + "`n", (New-Object Text.UTF8Encoding($false)))
+          New-Item plugins -ItemType Directory -Force | Out-Null
+          [IO.File]::WriteAllText((Join-Path (Get-Location) "plugins\$($m.id).json"), (ConvertTo-Json -InputObject $entry -Depth 5) + "`n", (New-Object Text.UTF8Encoding($false)))
       - name: GitHub release
         shell: bash
         env:
