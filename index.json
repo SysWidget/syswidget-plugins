@@ -17,6 +17,23 @@
                                          "url":  "https://github.com/SysWidget/syswidget-plugins/releases/download/uptime-v1.0.0/uptime-1.0.0.zip",
                                          "sha256":  "f3816ce00550d861fe256b9a4fd298d50e40f6b24665677f1c42c98614564fcc"
                                      }
+                    },
+                    {
+                        "id":  "world-clock",
+                        "name":  "World clock",
+                        "version":  "1.0.0",
+                        "description":  "The time in another city: pick it in the plugin\u0027s options.",
+                        "author":  "Dimokat",
+                        "type":  "exe",
+                        "main":  "WorldClock.exe",
+                        "minApp":  "1.7.0",
+                        "api":  1,
+                        "homepage":  "https://github.com/SysWidget/syswidget-plugins/tree/main/samples/world-clock",
+                        "license":  "MIT",
+                        "download":  {
+                                         "url":  "https://github.com/SysWidget/syswidget-plugins/releases/download/world-clock-v1.0.0/world-clock-1.0.0.zip",
+                                         "sha256":  "121781415f06ff1046fcf73e1b75c0abc76e5af5cdf43492e7263241116981fe"
+                                     }
                     }
                 ]
 }
