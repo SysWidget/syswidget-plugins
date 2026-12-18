@@ -1,0 +1,16 @@
+# Labels for pull requests, by the files they change (workflows/labels.yml).
+plugin:
+  - changed-files:
+      - any-glob-to-any-file: 'plugins/**'
+sample:
+  - changed-files:
+      - any-glob-to-any-file: 'samples/**'
+sdk:
+  - changed-files:
+      - any-glob-to-any-file: 'sdk/**'
+ci:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/**', 'tools/**']
+docs:
+  - changed-files:
+      - any-glob-to-any-file: ['README.md', 'docs/**']
