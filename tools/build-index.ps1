@@ -23,6 +23,7 @@ function Fields($m, [string]$where) {
     $e
 }
 
+New-Item (Join-Path $root 'plugins') -ItemType Directory -Force | Out-Null
 foreach ($f in Get-ChildItem (Join-Path $root 'plugins') -Filter *.json | Sort-Object Name) {
     $errs = @()
     try { $m = [IO.File]::ReadAllText($f.FullName) | ConvertFrom-Json } catch { "$($f.Name): FAIL not valid JSON ($($_.Exception.Message))"; $failed = $true; continue }
