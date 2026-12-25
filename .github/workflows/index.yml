@@ -14,7 +14,7 @@ jobs:
   index:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build index.json
         shell: powershell
         run: tools\build-index.ps1 -Write
