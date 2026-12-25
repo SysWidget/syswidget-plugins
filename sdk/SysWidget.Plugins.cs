@@ -75,6 +75,9 @@ namespace SysWidget.Plugins
         public double GraphMax;
         /// <summary>0..1 for a progress bar (NaN = no bar).</summary>
         public double Bar = double.NaN;
+        /// <summary>An optional built-in icon for the mini row and column: "mouse", "keyboard" or "headset"
+        /// (otherwise the plugin's icon.png, or a puzzle piece). Needs a SysWidget newer than 1.7.1; older versions ignore it.</summary>
+        public string Icon;
 
         public Stat() { }
         public Stat(string label, string value) { Label = label; Value = value; }

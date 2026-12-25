@@ -122,6 +122,7 @@ public sealed class Stat
     public double Graph;      // a number to draw over time (NaN = none); sampled with the widget
     public double GraphMax;   // the graph's top (0 = the highest value shown)
     public double Bar;        // 0..1 progress bar (NaN = none)
+    public string Icon;       // optional built-in icon in the mini row and column: "mouse", "keyboard", "headset" (SysWidget newer than 1.7.1; older ones ignore it)
 }
 ```
 
@@ -165,6 +166,8 @@ and reads from its **standard input**:
   message, and again whenever the user changes it.
 - After `stop`, standard input closes. Exit within 2 seconds (SysWidget ends the program after that). Also exit
   when standard input closes: SysWidget is gone. (It ends with SysWidget anyway: it runs in a job object.)
+- A `stat` can also carry `"icon":"mouse"` (or `"keyboard"`, `"headset"`) for a built-in icon in the mini row and column
+  (SysWidget newer than 1.7.1; older ones ignore it).
 - Only send a `stat` when something changed; a few times a second at most.
 - Anything on standard error goes to the plugin's `log.txt`. If the program exits on its own, Settings shows
   that it stopped.

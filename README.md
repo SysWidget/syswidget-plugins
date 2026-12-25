@@ -21,8 +21,9 @@ SysWidget downloads the list only when you open that tab, and checks every downl
 |---|---|---|
 | [Uptime](samples/uptime) | How long Windows has been running | DLL (C#) |
 | [World clock](samples/world-clock) | The time in another city | Program (C#) |
+| [Wireless Battery](samples/wireless-battery) | Battery of wireless mice, keyboards and headsets, read from their USB dongles or Bluetooth | Program (C#) |
 
-These two are also the examples for making your own.
+These are also the examples for making your own.
 
 ## Making a plugin
 
