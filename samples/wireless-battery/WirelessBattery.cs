@@ -40,7 +40,8 @@ static class App
         }
         return b.Append('"').ToString();
     }
-    internal static void Log(string s) { Send("{\"op\":\"log\",\"text\":" + Q(s) + "}"); }
+    internal static Action<string> LogSink = null;   // set by the diagnostic script, which has no stdout protocol
+    internal static void Log(string s) { if (LogSink != null) { LogSink(s); return; } Send("{\"op\":\"log\",\"text\":" + Q(s) + "}"); }
 
     static void Main()
     {
@@ -163,7 +164,7 @@ static class Drivers
     public static IEnumerable<Reading> ReadAll()
     {
         var list = new List<Reading>();
-        List<HidInfo> all = Hid.Enumerate(0x046D, 0x0C45, 0x1532, 0x1038, 0x1B1C);
+        List<HidInfo> all = Hid.Enumerate(0x046D, 0x0C45, 0x1532, 0x1038, 0x1B1C, 0x3151);
         bool scanSlots = (DateTime.UtcNow - lastSlotScan).TotalMinutes >= 5;
         if (scanSlots) lastSlotScan = DateTime.UtcNow;
 
@@ -179,11 +180,16 @@ static class Drivers
                 else if (h.Vid == 0x1532 && h.Feat == 91) ReadRazer(h, list);
                 else if (h.Vid == 0x1038 && h.Page == 0xFFC0 && h.Usage == 1) ReadSteel(h, list);
                 else if (h.Vid == 0x1B1C && h.Page == 0xFFC5 && h.Usage == 1) ReadCorsair(h, list);
+                else if (h.Vid == 0x3151 && h.Pid == 0x5007 && h.Page == 0xFFFF && h.Usage == 2) ReadRongyuan(h, list);
             }
             catch (Exception e) { App.Log("read " + h.Vid.ToString("x4") + ":" + h.Pid.ToString("x4") + ": " + e.Message); Hid.Drop(h.Path); }
             for (int i = before; i < list.Count; i++) list[i].Path = h.Path;
         }
         try { Bluetooth.Read(list); } catch (Exception e) { App.Log("bluetooth: " + e.Message); }
+        // the mouse also answers on its dock while on Bluetooth: show the Bluetooth entry only
+        bool btAj = false;
+        foreach (var x in list) if (x.Key.StartsWith("bt-") && x.Kind == Kind.Mouse && x.Name.ToLower().StartsWith("aj")) btAj = true;
+        if (btAj) list.RemoveAll(x => x.Key.StartsWith("ajazz-") && x.Kind == Kind.Mouse);
         return list;
     }
 
@@ -435,6 +441,37 @@ static class Drivers
         rd.Charging = st == 4 || st == 5; rd.Percent = level; list.Add(rd);
     }
 
+
+    // ----- Ajazz AJ-series mice on their 2.4G dock (3151:5007), from public notes (OpenMouse / ajazz-control-center): -----
+    // SET_FEATURE {00, F7, 00...} (status poll) on page FFFF usage 2, wait ~30 ms, GET_FEATURE; the reply frame is 05 00 00 <battery %> 01 01 01 02.
+    static bool rongyuanLogged;
+    static void ReadRongyuan(HidInfo h, List<Reading> list)
+    {
+        if (h.Feat != 65) return;
+        SafeFileHandle fh = Hid.CreateFile(h.Path, 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (fh.IsInvalid) fh = Hid.CreateFile(h.Path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (fh.IsInvalid) return;
+        using (fh)
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                var o = new byte[65]; o[1] = 0xF7;
+                if (!Hid.HidD_SetFeature(fh, o, 65)) return;
+                Thread.Sleep(40);
+                var r = new byte[65];
+                if (!Hid.HidD_GetFeature(fh, r, 65)) return;
+                if (!rongyuanLogged) { rongyuanLogged = true; App.Log("ajazz dock reply: " + BitConverter.ToString(r, 0, 12)); }
+                int pct = r[3];      // seen on real hardware: 00 00 00 <pct> 01 .. 01 02 (matches the Bluetooth level)
+                if (pct > 0 && pct <= 100)
+                {
+                    list.Add(new Reading { Key = "ajazz-" + h.Pid.ToString("x4"), Name = "Ajazz mouse", Kind = Kind.Mouse, Percent = pct });
+                    return;
+                }
+                Thread.Sleep(60);                                       // 0: not ready yet
+            }
+        }
+    }
+
     // ----- Ajazz 2.4G dongle (0C45:FDFD, page FF60): order 0x20 = battery, reply byte 3 = percent (0 = unknown) -----
     static bool ajazzLogged;
     static void ReadAjazz(HidInfo h, List<Reading> list)
@@ -595,6 +632,8 @@ static class Hid
 
 // ---------------- Bluetooth: the battery level Windows itself reads from any paired Bluetooth / BLE device ----------------
 // DEVPKEY {104EA319-6EE2-4701-BD47-8DDBF425BBE5}, pid 2 (a byte, 0-100). Works for every brand, no vendor protocol involved.
+// Windows keeps the last value of a device that is switched off, and puts it on a service node (e.g. "Hands-Free AG"),
+// so the nodes of one device are grouped by Bluetooth address and "connected" is read from the device node itself.
 static class Bluetooth
 {
     [StructLayout(LayoutKind.Sequential)] struct DEVPROPKEY { public Guid fmtid; public uint pid; }
@@ -605,51 +644,108 @@ static class Bluetooth
     [DllImport("setupapi.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool SetupDiGetDevicePropertyW(IntPtr set, ref SP_DEVINFO_DATA d, ref DEVPROPKEY k, out uint type, byte[] buf, int size, out int req, uint flags);
     [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
 
-    static readonly DEVPROPKEY Battery = new DEVPROPKEY { fmtid = new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), pid = 2 };
-    static readonly DEVPROPKEY FriendlyName = new DEVPROPKEY { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
-    static readonly DEVPROPKEY DeviceDesc = new DEVPROPKEY { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 2 };
+    static DEVPROPKEY Key(string g, uint pid) { return new DEVPROPKEY { fmtid = new Guid(g), pid = pid }; }
+    static readonly DEVPROPKEY Battery = Key("104EA319-6EE2-4701-BD47-8DDBF425BBE5", 2);
+    static readonly DEVPROPKEY Connected = Key("83DA6326-97A6-4088-9453-A1923F573B29", 15);
+    static readonly DEVPROPKEY FriendlyName = Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);
+    static readonly DEVPROPKEY DeviceDesc = Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 2);
+    static readonly DEVPROPKEY ClassName = Key("A45C254E-DF1C-4EFD-8020-67D146A850E0", 9);
+    static readonly DEVPROPKEY Parent = Key("4340A6C5-93FA-4706-972C-7B648008A5A7", 8);
+    static readonly DEVPROPKEY ClassOfDevice = Key("2BD67D8B-8BEB-48D5-87E0-6CDA3428040A", 10);
+
+    class Node { public string Id, Name, Class, Mac; public bool? Conn; public int Batt; public uint Cod; public bool IsDev; }
 
     static string Str(IntPtr set, ref SP_DEVINFO_DATA d, DEVPROPKEY k)
     {
         var buf = new byte[512]; uint t; int req;
         if (!SetupDiGetDevicePropertyW(set, ref d, ref k, out t, buf, buf.Length, out req, 0) || t != 0x12) return null;   // DEVPROP_TYPE_STRING
-        return Encoding.Unicode.GetString(buf, 0, Math.Max(0, req - 2));
+        return Encoding.Unicode.GetString(buf, 0, Math.Max(0, Math.Min(buf.Length, req) - 2));
+    }
+    static byte[] Raw(IntPtr set, ref SP_DEVINFO_DATA d, DEVPROPKEY k)
+    {
+        var buf = new byte[8]; uint t; int req;
+        return SetupDiGetDevicePropertyW(set, ref d, ref k, out t, buf, buf.Length, out req, 0) && req >= 1 ? buf : null;
+    }
+
+    // The Bluetooth address inside an instance id: the last 12-hex-digit token that isn't the Bluetooth base UUID tail.
+    static string Mac(string id)
+    {
+        string mac = null;
+        foreach (Match m in Regex.Matches(id ?? "", "(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])"))
+            if (!m.Value.Equals("00805F9B34FB", StringComparison.OrdinalIgnoreCase)) mac = m.Value.ToUpperInvariant();
+        return mac;
     }
 
     public static void Read(List<Reading> list)
     {
         IntPtr set = SetupDiGetClassDevs(IntPtr.Zero, null, IntPtr.Zero, 0x2 | 0x4);   // DIGCF_PRESENT | DIGCF_ALLCLASSES
         if (set == new IntPtr(-1)) return;
+        var groups = new Dictionary<string, List<Node>>();
         try
         {
-            var seen = new HashSet<string>();
             var d = new SP_DEVINFO_DATA(); d.cbSize = Marshal.SizeOf(d);
             for (int i = 0; SetupDiEnumDeviceInfo(set, i, ref d); i++)
             {
                 var id = new StringBuilder(260); int n;
                 if (!SetupDiGetDeviceInstanceId(set, ref d, id, id.Capacity, out n)) continue;
                 string sid = id.ToString();
-                if (!(sid.StartsWith("BTHLE\\", StringComparison.OrdinalIgnoreCase) || sid.StartsWith("BTHENUM\\", StringComparison.OrdinalIgnoreCase) || sid.StartsWith("HID\\{", StringComparison.OrdinalIgnoreCase))) continue;
-                var buf = new byte[4]; uint t; int req; var bk = Battery;
-                if (!SetupDiGetDevicePropertyW(set, ref d, ref bk, out t, buf, buf.Length, out req, 0) || req < 1) continue;
-                int pct = buf[0];
-                if (pct <= 0 || pct > 100) continue;
-                string name = Str(set, ref d, FriendlyName) ?? Str(set, ref d, DeviceDesc) ?? "Bluetooth device";
-                string key = "bt-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
-                if (key.Length > 32) key = key.Substring(0, 32);
-                if (!seen.Add(key)) continue;
-                list.Add(new Reading { Key = key, Name = name, Kind = Guess(name), Percent = pct, Path = "bt:" + sid });
+                bool bth = sid.StartsWith("BTHENUM\\", StringComparison.OrdinalIgnoreCase) || sid.StartsWith("BTHLE\\", StringComparison.OrdinalIgnoreCase) || sid.StartsWith("BTHLEDEVICE\\", StringComparison.OrdinalIgnoreCase);
+                bool hid = sid.StartsWith("HID\\{0000", StringComparison.OrdinalIgnoreCase);
+                if (!bth && !hid) continue;
+                string mac = Mac(sid);
+                if (mac == null && hid) mac = Mac(Str(set, ref d, Parent));
+                if (mac == null) continue;
+                var node = new Node { Id = sid, Mac = mac, Class = Str(set, ref d, ClassName) ?? "", Name = Str(set, ref d, FriendlyName) ?? Str(set, ref d, DeviceDesc) ?? "" };
+                node.IsDev = sid.StartsWith("BTHENUM\\DEV_", StringComparison.OrdinalIgnoreCase) || sid.StartsWith("BTHLE\\DEV_", StringComparison.OrdinalIgnoreCase);
+                byte[] b = Raw(set, ref d, Battery); if (b != null) node.Batt = b[0];
+                b = Raw(set, ref d, Connected); if (b != null) node.Conn = b[0] != 0;
+                b = Raw(set, ref d, ClassOfDevice); if (b != null) { var cb = new byte[8]; uint t; int req; var ck = ClassOfDevice; if (SetupDiGetDevicePropertyW(set, ref d, ref ck, out t, cb, cb.Length, out req, 0) && t == 0x7 && req >= 4) node.Cod = BitConverter.ToUInt32(cb, 0); }
+                List<Node> g;
+                if (!groups.TryGetValue(mac, out g)) groups[mac] = g = new List<Node>();
+                g.Add(node);
             }
         }
         finally { SetupDiDestroyDeviceInfoList(set); }
+
+        var seen = new HashSet<string>();
+        foreach (var kv in groups)
+        {
+            Node dev = null, bat = null; bool anyTrue = false, anyFalse = false; uint cod = 0; bool mouse = false, kbd = false;
+            foreach (Node n in kv.Value)
+            {
+                if (n.IsDev) dev = n;
+                if (n.Batt > 0 && n.Batt <= 100 && bat == null) bat = n;
+                if (n.Conn == true) anyTrue = true; else if (n.Conn == false) anyFalse = true;
+                if (n.Cod != 0) cod = n.Cod;
+                if (n.Class == "Mouse") mouse = true; else if (n.Class == "Keyboard") kbd = true;
+            }
+            if (bat == null) continue;
+            bool? conn = dev != null && dev.Conn.HasValue ? dev.Conn : anyTrue ? (bool?)true : anyFalse ? (bool?)false : null;
+            string name = dev != null && dev.Name != "" ? dev.Name : bat.Name;
+            if (App.LogSink != null) App.Log("bluetooth: '" + name + "' battery " + bat.Batt + "%, connected: " + (conn.HasValue ? conn.ToString() : "unknown") + ", nodes " + kv.Value.Count + (conn == false ? " -> hidden" : ""));
+            if (conn == false) continue;                    // switched off or out of range: Windows still holds its last value
+            if (name == "") name = "Bluetooth device";
+            string key = "bt-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+            if (key.Length > 32) key = key.Substring(0, 32);
+            if (!seen.Add(key)) continue;
+            Kind kind = Kind.Other;
+            if (cod != 0)
+            {
+                uint major = (cod >> 8) & 0x1F;
+                if (major == 4) kind = Kind.Headset;
+                else if (major == 5) { uint k = (cod >> 6) & 3; kind = k == 2 ? Kind.Mouse : k == 0 ? Kind.Other : Kind.Keyboard; }
+            }
+            if (kind == Kind.Other) kind = mouse ? Kind.Mouse : kbd ? Kind.Keyboard : Guess(name);
+            list.Add(new Reading { Key = key, Name = name, Kind = kind, Percent = bat.Batt, Path = "bt:" + kv.Key });
+        }
     }
 
     static Kind Guess(string n)
     {
         n = n.ToLowerInvariant();
-        if (Regex.IsMatch(n, "keyboard|keys|keychron|\\bkb\\b|k[0-9]{2,3}\\b|ak[0-9]{3}")) return Kind.Keyboard;
-        if (Regex.IsMatch(n, "headset|headphone|headphones|buds|airpods|arctis|earbud|earphone|pods|wh-|wf-|cloud|kraken|blackshark")) return Kind.Headset;
-        if (Regex.IsMatch(n, "mouse|mice|mx |mx$|viper|deathadder|basilisk|pulsar|superlight|g pro|lift|anywhere|master")) return Kind.Mouse;
+        if (Regex.IsMatch(n, "keyboard|keys|keychron|\\bkb\\b|k[0-9]{2,3}\\b|\\bak[0-9]{3}")) return Kind.Keyboard;
+        if (Regex.IsMatch(n, "headset|headphone|headphones|buds|airpods|arctis|earbud|earphone|pods|wh-|wf-|cloud|kraken|blackshark|tune|jbl")) return Kind.Headset;
+        if (Regex.IsMatch(n, "mouse|mice|mx |mx$|viper|deathadder|basilisk|pulsar|superlight|g pro|lift|anywhere|master|\\baj[0-9]{3}")) return Kind.Mouse;
         return Kind.Other;
     }
 }
