@@ -21,7 +21,7 @@
                     {
                         "id":  "wireless-battery",
                         "name":  "Wireless Battery",
-                        "version":  "1.0.0",
+                        "version":  "1.0.1",
                         "description":  "Battery of wireless mice, keyboards and headsets via USB dongles or Bluetooth. Confirmed on Logitech only; Ajazz, Razer, SteelSeries, Corsair, Bluetooth not yet. Report problems on GitHub.",
                         "author":  "Dimokat",
                         "type":  "exe",
@@ -31,8 +31,8 @@
                         "homepage":  "https://github.com/SysWidget/syswidget-plugins/tree/main/samples/wireless-battery",
                         "license":  "MIT",
                         "download":  {
-                                         "url":  "https://github.com/SysWidget/syswidget-plugins/releases/download/wireless-battery-v1.0.0/wireless-battery-1.0.0.zip",
-                                         "sha256":  "33c30d703d181d0e904d1bdd1ff6ed870cb849c6432150b8351ed3a6faab02e5"
+                                         "url":  "https://github.com/SysWidget/syswidget-plugins/releases/download/wireless-battery-v1.0.1/wireless-battery-1.0.1.zip",
+                                         "sha256":  "836bbc412e92a5bbcd74482172c6627d11fa7cae1542f9b476158d9b2363f89e"
                                      }
                     },
                     {
