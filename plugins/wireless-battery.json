@@ -2,7 +2,7 @@
     "id":  "wireless-battery",
     "name":  "Wireless Battery",
     "version":  "1.0.0",
-    "description":  "Battery of wireless mice, keyboards and headsets via USB dongles or Bluetooth. Logitech and Ajazz tested; Razer, SteelSeries, Corsair, Bluetooth untested. Report problems on GitHub.",
+    "description":  "Battery of wireless mice, keyboards and headsets via USB dongles or Bluetooth. Confirmed on Logitech only; Ajazz, Razer, SteelSeries, Corsair, Bluetooth not yet. Report problems on GitHub.",
     "author":  "Dimokat",
     "type":  "exe",
     "main":  "WirelessBattery.exe",
